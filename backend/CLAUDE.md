@@ -12,7 +12,9 @@ pip install -r requirements.txt
 pytest                                    # 테스트 (pytest.ini: pythonpath=., testpaths=tests)
 
 # 컨테이너 (Cloud Run 이미지와 동일). .env는 이미지에 들어가지 않으므로 --env-file로 넘깁니다.
-docker build -t style-translator-backend .
+# Cloud Run은 amd64 — Apple Silicon Mac에서도 --platform linux/amd64로 빌드하세요 (없으면 arm64 이미지가 됨).
+# --env-file은 `KEY=value`처럼 = 앞뒤에 공백이 없어야 읽습니다.
+docker build --platform linux/amd64 -t style-translator-backend .
 docker run --rm -p 8080:8080 --env-file .env style-translator-backend
 ```
 

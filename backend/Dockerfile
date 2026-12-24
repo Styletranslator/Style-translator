@@ -1,4 +1,5 @@
-# Cloud Run용 백엔드 이미지. 빌드: cd backend && docker build -t style-translator-backend .
+# Cloud Run용 백엔드 이미지. 빌드: cd backend && docker build --platform linux/amd64 -t style-translator-backend .
+# Cloud Run은 amd64에서 실행됩니다. Apple Silicon Mac에서 --platform 없이 빌드하면 arm64 이미지가 되어 Cloud Run에서 뜨지 않습니다.
 FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
