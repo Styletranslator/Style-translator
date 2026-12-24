@@ -155,6 +155,7 @@ Gemini 호출과 `APIError` → `TranslationEngineError` 변환은 `_generate()`
 | `RATE_LIMIT_ENABLED` | `true` | `false`면 `REDIS_URL`이 있어도 제한 끔 |
 | `RATE_LIMIT_REQUESTS` | `10` | 윈도우당 허용 요청 수 |
 | `RATE_LIMIT_WINDOW_SECONDS` | `60` | 윈도우 길이 |
+| `ALLOWED_ORIGINS` | `http://localhost:5173` | CORS 허용 오리진, 쉼표 구분 |
 
 ## Adding a Style
 
