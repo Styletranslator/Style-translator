@@ -86,6 +86,21 @@ def test_limit_is_counted_per_client_ip(client, fake_rate_limiter):
     assert fake_rate_limiter.hits == ["testclient"]
 
 
+def test_forwarded_for_is_ignored_unless_trusted(client, fake_rate_limiter):
+    client.post("/translate", json=payload(), headers={"X-Forwarded-For": "1.1.1.1"})
+
+    assert fake_rate_limiter.hits == ["testclient"]
+
+
+def test_trusted_forwarded_for_uses_last_hop(client, fake_rate_limiter, monkeypatch):
+    monkeypatch.setattr(settings, "TRUST_X_FORWARDED_FOR", True)
+
+    # 앞쪽은 클라이언트가 위조할 수 있는 값, 마지막이 프록시가 붙인 실제 IP.
+    client.post("/translate", json=payload(), headers={"X-Forwarded-For": "6.6.6.6, 2.2.2.2"})
+
+    assert fake_rate_limiter.hits == ["2.2.2.2"]
+
+
 def test_health_and_styles_are_not_rate_limited(client, fake_rate_limiter):
     fake_rate_limiter.limit = 0
 

@@ -146,8 +146,9 @@ Gemini 호출과 `APIError` → `TranslationEngineError` 변환은 `_generate()`
   응답 헤더가 필요한 예외는 `AppError.headers`에 넣으면 `app_error_handler`가 실어 보냅니다.
 - **캐시와 같은 원칙으로 fail-open입니다.** `REDIS_URL`이 없거나 Redis가 죽으면 제한 없이 통과하고
   로그만 남깁니다. rate limiter 장애가 곧 서비스 장애가 되면 안 되기 때문입니다.
-- 클라이언트 식별은 `request.client.host`입니다. 프록시 뒤에 배포하면 모든 요청이 프록시 IP로 보이므로
-  `X-Forwarded-For` 처리가 필요합니다 (`api/routes.py` 주석 참고).
+- 클라이언트 식별은 `client_ip()` (`api/routes.py`). 기본은 `request.client.host`이고,
+  `TRUST_X_FORWARDED_FOR=true`면 `X-Forwarded-For`의 **마지막** 값(프록시가 붙인 IP)을 씁니다.
+  앞쪽 값은 클라이언트가 위조할 수 있으니 쓰지 마세요. 프록시 없는 환경에서 켜면 위조로 우회됩니다.
 - 부하 테스트 때는 `RATE_LIMIT_ENABLED=false`로 끄세요. 켜 두면 한 IP에서 보내는 부하가 전부 429로 막힙니다.
 
 | 환경변수 | 기본값 | 설명 |
@@ -155,6 +156,7 @@ Gemini 호출과 `APIError` → `TranslationEngineError` 변환은 `_generate()`
 | `RATE_LIMIT_ENABLED` | `true` | `false`면 `REDIS_URL`이 있어도 제한 끔 |
 | `RATE_LIMIT_REQUESTS` | `10` | 윈도우당 허용 요청 수 |
 | `RATE_LIMIT_WINDOW_SECONDS` | `60` | 윈도우 길이 |
+| `TRUST_X_FORWARDED_FOR` | `false` | Cloud Run 등 프록시 뒤에서만 `true` |
 | `ALLOWED_ORIGINS` | `http://localhost:5173` | CORS 허용 오리진, 쉼표 구분 |
 
 ## Adding a Style
