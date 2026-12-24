@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, Request
 from clients.cache import translation_cache
 from clients.gemini import gemini_client
 from clients.rate_limiter import RateLimiter, rate_limiter
+from core.config import settings
 from core.envelope import SuccessResponse
 from core.exceptions import RateLimitExceededError
 from models.schemas import (
@@ -24,10 +25,25 @@ def get_rate_limiter() -> RateLimiter:
     return rate_limiter
 
 
+def client_ip(request: Request) -> str:
+    """rate limit에 쓰는 클라이언트 식별자.
+
+    Cloud Run 같은 프록시 뒤에서는 request.client.host가 프록시 주소라 모든 요청이 한도를 함께 씁니다.
+    TRUST_X_FORWARDED_FOR가 켜져 있으면 X-Forwarded-For의 **마지막** 값을 씁니다 — Cloud Run이 실제
+    클라이언트 IP를 끝에 붙이고, 앞쪽 값은 클라이언트가 보낸 그대로라 위조할 수 있습니다.
+    앞에 로드밸런서를 하나 더 두면 끝에 LB 주소가 붙으므로 이 규칙을 다시 정해야 합니다.
+    """
+    if settings.TRUST_X_FORWARDED_FOR:
+        # 헤더가 여러 줄로 와도 프록시는 마지막 줄에 붙이므로 이어서 봅니다.
+        forwarded = ",".join(request.headers.getlist("x-forwarded-for"))
+        addresses = [a.strip() for a in forwarded.split(",") if a.strip()]
+        if addresses:
+            return addresses[-1]
+    return request.client.host if request.client else "unknown"
+
+
 async def enforce_rate_limit(request: Request, limiter: RateLimiter = Depends(get_rate_limiter)) -> None:
-    # 주의: 프록시 뒤에 배포하면 모든 요청이 프록시 IP로 보여 한도를 함께 쓰게 됨.
-    # 배포 환경이 정해지면 X-Forwarded-For(신뢰하는 프록시가 붙인 것만) 처리를 추가.
-    client_id = request.client.host if request.client else "unknown"
+    client_id = client_ip(request)
     retry_after = await limiter.hit(client_id)
     if retry_after is not None:
         raise RateLimitExceededError(

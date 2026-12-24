@@ -10,26 +10,32 @@ source venv/bin/activate
 uvicorn main:app --reload --port 8000     # Swagger: http://localhost:8000/docs
 pip install -r requirements.txt
 pytest                                    # 테스트 (pytest.ini: pythonpath=., testpaths=tests)
+
+# 컨테이너 (Cloud Run 이미지와 동일). .env는 이미지에 들어가지 않으므로 --env-file로 넘깁니다.
+docker build -t style-translator-backend .
+docker run --rm -p 8080:8080 --env-file .env style-translator-backend
 ```
 
 ## Layers
 
 | 파일 | 역할 |
 |---|---|
-| `main.py` | FastAPI 인스턴스, CORS 미들웨어, 라우터 등록, 종료 시 Redis 연결 풀 닫기 (`lifespan`) |
-| `api/routes.py` | 엔드포인트 4개 + `get_translate_service()` / `get_rate_limiter()` DI 팩토리 + `enforce_rate_limit` |
+| `main.py` | 로그 형식 설정, FastAPI 인스턴스, CORS 미들웨어, 라우터 등록, 종료 시 Redis 연결 풀 닫기 (`lifespan`) |
+| `api/routes.py` | 엔드포인트 4개 + `get_translate_service()` / `get_rate_limiter()` DI 팩토리 + `client_ip()` + `enforce_rate_limit` |
 | `services/translate.py` | `TranslateService` — 검증, 프롬프트 조립, 클라이언트 호출 |
 | `services/chunking.py` | `chunk_text()` — 장문을 문단 → 문장 → 글자 순으로 `CHUNK_SIZE` 이하 청크로 분할 (순수 함수) |
 | `clients/gemini.py` | `GeminiClient` — Gemini SDK 래퍼 (비동기 API `client.aio`). 모듈 로드 시 싱글톤 `gemini_client` 생성 |
 | `clients/redis_client.py` | 공용 비동기 Redis 클라이언트 (`redis.asyncio`, 타임아웃 설정 포함). 싱글톤 `redis_client` — 캐시와 rate limiter가 공유 |
 | `clients/cache.py` | `TranslationCache` 프로토콜 + `RedisCache` / `NullCache`. 싱글톤 `translation_cache` |
 | `clients/rate_limiter.py` | `RateLimiter` 프로토콜 + `RedisRateLimiter` / `NullRateLimiter`. 싱글톤 `rate_limiter` |
-| `core/config.py` | `Settings` — 환경변수, 모델명, CORS 허용 오리진, 캐시 / rate limit 설정 |
+| `core/config.py` | `Settings` — 환경변수, 모델명, CORS 허용 오리진(`parse_origins()`), 로그 형식, 캐시 / rate limit 설정 |
+| `core/logging_setup.py` | `configure_logging()` — `LOG_FORMAT`에 따라 텍스트 / 한 줄 JSON(`JsonFormatter`) |
 | `core/envelope.py` | `SuccessResponse[T]` — 성공 응답 공통 껍데기 |
 | `core/exceptions.py` | `AppError` 및 하위 예외 — FastAPI를 모르는 순수 도메인 예외 |
 | `core/error_handlers.py` | `AppError` / 검증 실패 / 미처리 예외 → HTTP 변환. `register_exception_handlers(app)` |
 | `models/schemas.py` | `TranslateRequest` (두 번역 엔드포인트 공용, text ≤ 10,000자) / `TranslateResponse` / `LongTranslateResponse` / `HealthData` / `GlossaryTerm` (용어집 추출 스키마) |
 | `styles.py` | `STYLES` 딕셔너리 — 스타일 단일 정의처 |
+| `Dockerfile` / `.dockerignore` | Cloud Run 이미지 (`python:3.11-slim`, `$PORT`로 기동). `.env`·`tests/`·`scripts/`는 이미지에서 제외 |
 
 ## Async
 
@@ -146,8 +152,11 @@ Gemini 호출과 `APIError` → `TranslationEngineError` 변환은 `_generate()`
   응답 헤더가 필요한 예외는 `AppError.headers`에 넣으면 `app_error_handler`가 실어 보냅니다.
 - **캐시와 같은 원칙으로 fail-open입니다.** `REDIS_URL`이 없거나 Redis가 죽으면 제한 없이 통과하고
   로그만 남깁니다. rate limiter 장애가 곧 서비스 장애가 되면 안 되기 때문입니다.
-- 클라이언트 식별은 `request.client.host`입니다. 프록시 뒤에 배포하면 모든 요청이 프록시 IP로 보이므로
-  `X-Forwarded-For` 처리가 필요합니다 (`api/routes.py` 주석 참고).
+- 클라이언트 식별은 `client_ip()`입니다. 기본은 `request.client.host`이고, `TRUST_X_FORWARDED_FOR=true`면
+  `X-Forwarded-For`의 **마지막** 값을 씁니다. Cloud Run(`*.run.app` 직접 호출)은 실제 클라이언트 IP를 끝에 붙이고,
+  앞쪽 값은 클라이언트가 보낸 그대로라 위조할 수 있기 때문입니다.
+  - **프록시 없는 환경(로컬 등)에서 켜면 헤더 위조로 한도를 우회할 수 있습니다.** Cloud Run에서만 켜세요.
+  - Cloud Run 앞에 로드밸런서를 두면 끝에 LB 주소가 붙어 모든 요청이 한 IP로 묶입니다. 그때는 규칙을 다시 정해야 합니다.
 - 부하 테스트 때는 `RATE_LIMIT_ENABLED=false`로 끄세요. 켜 두면 한 IP에서 보내는 부하가 전부 429로 막힙니다.
 
 | 환경변수 | 기본값 | 설명 |
@@ -155,6 +164,24 @@ Gemini 호출과 `APIError` → `TranslationEngineError` 변환은 `_generate()`
 | `RATE_LIMIT_ENABLED` | `true` | `false`면 `REDIS_URL`이 있어도 제한 끔 |
 | `RATE_LIMIT_REQUESTS` | `10` | 윈도우당 허용 요청 수 |
 | `RATE_LIMIT_WINDOW_SECONDS` | `60` | 윈도우 길이 |
+| `TRUST_X_FORWARDED_FOR` | `false` | `true`면 `X-Forwarded-For` 마지막 값을 클라이언트 IP로 사용 (Cloud Run에서만) |
+
+## Deployment
+
+Cloud Run에 컨테이너로 배포합니다 (#35). 비밀값(`GEMINI_API_KEY`, `REDIS_URL`)은 이미지에 넣지 않고 Secret Manager에서 주입합니다.
+
+- 이미지는 `LOG_FORMAT=json`, `--no-access-log`로 뜹니다. 요청 로그는 Cloud Run이 따로 남깁니다.
+- JSON 로그는 한 줄에 `severity`, `message`, `logger`, `time`. Cloud Logging이 `severity`를 로그 레벨로 읽어
+  `model output malformed`, `glossary extraction failed` 같은 warning만 걸러 볼 수 있습니다.
+  예외 로그는 스택 트레이스를 `message`에 붙여 Error Reporting이 묶을 수 있게 합니다.
+- uvicorn이 앱 import 전에 붙인 텍스트 핸들러는 json 모드에서 떼고 루트로 올립니다. 핸들러가 없는 로거
+  (`--no-access-log`로 끈 `uvicorn.access`)는 건드리지 않습니다.
+
+| 환경변수 | 기본값 | 설명 |
+|---|---|---|
+| `ALLOWED_ORIGINS` | `http://localhost:5173` | CORS 허용 오리진, 쉼표 구분. 끝 슬래시는 자동으로 뗌. 비어 있으면 기본값 |
+| `LOG_FORMAT` | `text` | `json`이면 한 줄 JSON + `severity` (Dockerfile에서 지정) |
+| `PORT` | `8080` | Cloud Run이 주입. Dockerfile의 uvicorn이 이 포트로 뜸 |
 
 ## Adding a Style
 
