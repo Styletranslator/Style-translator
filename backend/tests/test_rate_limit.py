@@ -86,6 +86,41 @@ def test_limit_is_counted_per_client_ip(client, fake_rate_limiter):
     assert fake_rate_limiter.hits == ["testclient"]
 
 
+def test_forwarded_for_is_ignored_unless_trusted(client, fake_rate_limiter, monkeypatch):
+    # 프록시 없이 노출된 서버가 이 헤더를 믿으면 누구나 IP를 바꿔 한도를 우회합니다.
+    monkeypatch.setattr(settings, "TRUST_X_FORWARDED_FOR", False)
+
+    client.post("/translate", json=payload(), headers={"X-Forwarded-For": "1.2.3.4"})
+
+    assert fake_rate_limiter.hits == ["testclient"]
+
+
+def test_trusted_forwarded_for_uses_last_address(client, fake_rate_limiter, monkeypatch):
+    # Cloud Run은 실제 클라이언트 IP를 끝에 붙입니다. 앞쪽 값은 클라이언트가 위조할 수 있습니다.
+    monkeypatch.setattr(settings, "TRUST_X_FORWARDED_FOR", True)
+
+    client.post("/translate", json=payload(), headers={"X-Forwarded-For": "6.6.6.6, 203.0.113.7"})
+
+    assert fake_rate_limiter.hits == ["203.0.113.7"]
+
+
+def test_trusted_forwarded_for_with_single_address(client, fake_rate_limiter, monkeypatch):
+    monkeypatch.setattr(settings, "TRUST_X_FORWARDED_FOR", True)
+
+    client.post("/translate", json=payload(), headers={"X-Forwarded-For": "203.0.113.7"})
+
+    assert fake_rate_limiter.hits == ["203.0.113.7"]
+
+
+def test_trusted_forwarded_for_falls_back_when_header_missing_or_blank(client, fake_rate_limiter, monkeypatch):
+    monkeypatch.setattr(settings, "TRUST_X_FORWARDED_FOR", True)
+
+    client.post("/translate", json=payload())
+    client.post("/translate", json=payload(), headers={"X-Forwarded-For": " , "})
+
+    assert fake_rate_limiter.hits == ["testclient", "testclient"]
+
+
 def test_health_and_styles_are_not_rate_limited(client, fake_rate_limiter):
     fake_rate_limiter.limit = 0
 

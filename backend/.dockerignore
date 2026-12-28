@@ -1,0 +1,21 @@
+# 비밀값은 이미지에 넣지 않습니다 — Cloud Run에서 Secret Manager로 주입합니다.
+.env
+.env.*
+
+venv/
+__pycache__/
+**/__pycache__/
+*.pyc
+.pytest_cache/
+
+# 런타임에 필요 없는 것
+tests/
+scripts/
+pytest.ini
+CLAUDE.md
+Dockerfile
+.dockerignore
+
+# macOS
+.DS_Store
+**/.DS_Store
