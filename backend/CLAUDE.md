@@ -27,6 +27,7 @@ pytest                                    # 테스트 (pytest.ini: pythonpath=.,
 | `core/config.py` | `Settings` — 환경변수, 모델명, CORS 허용 오리진, 캐시 / rate limit 설정 |
 | `core/envelope.py` | `SuccessResponse[T]` — 성공 응답 공통 껍데기 |
 | `core/exceptions.py` | `AppError` 및 하위 예외 — FastAPI를 모르는 순수 도메인 예외 |
+| `core/logging_config.py` | `setup_logging()` — `LOG_FORMAT=json`이면 Cloud Logging용 한 줄 JSON(`severity`/`message`/`logger`), uvicorn 로그도 root로 모음 |
 | `core/error_handlers.py` | `AppError` / 검증 실패 / 미처리 예외 → HTTP 변환. `register_exception_handlers(app)` |
 | `models/schemas.py` | `TranslateRequest` (두 번역 엔드포인트 공용, text ≤ 10,000자) / `TranslateResponse` / `LongTranslateResponse` / `HealthData` / `GlossaryTerm` (용어집 추출 스키마) |
 | `styles.py` | `STYLES` 딕셔너리 — 스타일 단일 정의처 |
@@ -158,6 +159,7 @@ Gemini 호출과 `APIError` → `TranslationEngineError` 변환은 `_generate()`
 | `RATE_LIMIT_WINDOW_SECONDS` | `60` | 윈도우 길이 |
 | `TRUST_X_FORWARDED_FOR` | `false` | Cloud Run 등 프록시 뒤에서만 `true` |
 | `ALLOWED_ORIGINS` | `http://localhost:5173` | CORS 허용 오리진, 쉼표 구분 |
+| `LOG_FORMAT` | `text` | `json`이면 Cloud Logging용 JSON 로그. Cloud Run에서만 `json` |
 
 ## Adding a Style
 

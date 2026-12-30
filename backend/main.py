@@ -1,15 +1,17 @@
-import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from api.routes import router
-from clients.redis_client import redis_client
 from core.config import settings
-from core.error_handlers import register_exception_handlers
+from core.logging_config import setup_logging
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+# 아래 모듈들이 import 시점에 남기는 로그(캐시·rate limiter 활성화 여부 등)도 같은 형식으로 찍히도록 먼저 설정합니다.
+setup_logging(settings.LOG_FORMAT)
+
+from api.routes import router  # noqa: E402
+from clients.redis_client import redis_client  # noqa: E402
+from core.error_handlers import register_exception_handlers  # noqa: E402
 
 
 @asynccontextmanager

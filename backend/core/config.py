@@ -14,6 +14,8 @@ class Settings:
     # Cloud Run처럼 앞단 프록시가 X-Forwarded-For 끝에 실제 클라이언트 IP를 붙이는 환경에서만 true.
     # 프록시 없이 켜면 클라이언트가 헤더를 위조해 rate limit을 우회할 수 있습니다.
     TRUST_X_FORWARDED_FOR: bool = os.environ.get("TRUST_X_FORWARDED_FOR", "false").lower() == "true"
+    # 로그 포맷 설정
+    LOG_FORMAT: str = os.environ.get("LOG_FORMAT", "text").lower()
 
     # 번역 캐시와 rate limiter가 함께 쓰는 Redis (clients/redis_client.py).
     # 비어 있으면 둘 다 꺼진 채로 동작합니다.
