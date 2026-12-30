@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, Request
 from clients.cache import translation_cache
 from clients.gemini import gemini_client
 from clients.rate_limiter import RateLimiter, rate_limiter
+from core.config import settings
 from core.envelope import SuccessResponse
 from core.exceptions import RateLimitExceededError
 from models.schemas import (
@@ -24,10 +25,19 @@ def get_rate_limiter() -> RateLimiter:
     return rate_limiter
 
 
+def client_ip(request: Request) -> str:
+    # 프록시 뒤에서는 request.client.host가 프록시 IP라 모든 요청이 한도를 함께 씁니다.
+    # X-Forwarded-For는 클라이언트가 앞부분을 위조할 수 있으므로, 프록시가 붙인 마지막 값만 믿습니다.
+    if settings.TRUST_X_FORWARDED_FOR:
+        forwarded = request.headers.get("x-forwarded-for", "")
+        last = forwarded.split(",")[-1].strip()
+        if last:
+            return last
+    return request.client.host if request.client else "unknown"
+
+
 async def enforce_rate_limit(request: Request, limiter: RateLimiter = Depends(get_rate_limiter)) -> None:
-    # 주의: 프록시 뒤에 배포하면 모든 요청이 프록시 IP로 보여 한도를 함께 쓰게 됨.
-    # 배포 환경이 정해지면 X-Forwarded-For(신뢰하는 프록시가 붙인 것만) 처리를 추가.
-    client_id = request.client.host if request.client else "unknown"
+    client_id = client_ip(request)
     retry_after = await limiter.hit(client_id)
     if retry_after is not None:
         raise RateLimitExceededError(
