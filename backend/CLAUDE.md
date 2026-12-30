@@ -8,7 +8,7 @@ FastAPI 앱. 레이어 분리 구조 (router → service → client).
 cd backend
 source venv/bin/activate
 uvicorn main:app --reload --port 8000     # Swagger: http://localhost:8000/docs
-pip install -r requirements.txt
+pip install -r requirements-dev.txt     # 운영 의존성(requirements.txt) + pytest/httpx
 pytest                                    # 테스트 (pytest.ini: pythonpath=., testpaths=tests)
 ```
 
