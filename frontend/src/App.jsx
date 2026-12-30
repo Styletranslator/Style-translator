@@ -53,7 +53,6 @@ export default function App() {
         <InputPanel
           text={text}
           onTextChange={setText}
-          onSubmit={handleTranslate}
           hint={inputHint}
           isLong={isLong}
           counterLimit={isLong ? MAX_LENGTH : SHORT_LIMIT}

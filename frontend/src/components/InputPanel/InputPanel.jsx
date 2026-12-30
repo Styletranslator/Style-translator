@@ -4,16 +4,9 @@ import typography from '../../styles/typography.module.css'
 import styles from './InputPanel.module.css'
 
 // controls(언어 토글·스타일 chip)와 action(▶)은 App이 조립해 넘김 — 패널은 배치와 원문 입력만 책임.
-export default function InputPanel({ text, onTextChange, onSubmit, hint, isLong, counterLimit, maxLength, controls, action }) {
+export default function InputPanel({ text, onTextChange, hint, isLong, counterLimit, maxLength, controls, action }) {
   const textareaId = useId()
   const counter = `${text.length.toLocaleString()} / ${counterLimit.toLocaleString()}`
-
-  function handleKeyDown(e) {
-    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing) {
-      e.preventDefault()
-      onSubmit()
-    }
-  }
 
   return (
     <section className={styles.panel} data-long={isLong}>
@@ -32,7 +25,6 @@ export default function InputPanel({ text, onTextChange, onSubmit, hint, isLong,
         placeholder="번역할 문장을 입력하세요"
         value={text}
         onChange={(e) => onTextChange(e.target.value)}
-        onKeyDown={handleKeyDown}
         rows={1}
         maxLength={maxLength}
       />
